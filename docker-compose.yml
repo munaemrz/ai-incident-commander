@@ -1,0 +1,70 @@
+name: ai-incident-commander
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aic}
+      POSTGRES_DB: ${POSTGRES_DB:-aic}
+    ports:
+      # Host 5434 -> container 5432. Not 5432 — a native Postgres bound to
+      # 127.0.0.1:5432 on the host silently wins over Docker's port mapping
+      # on macOS. Not 5433 either — already claimed by a sibling project's
+      # compose stack on this machine. Host-side tooling (alembic, local
+      # `make run`) targets 5434; containers on the compose network (api)
+      # still reach Postgres at postgres:5432, unaffected.
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aic}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aic}:${POSTGRES_PASSWORD:-aic}@postgres:5432/${POSTGRES_DB:-aic}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      # Host 8001 -> container 8000 — 8000 is already claimed by a sibling
+      # project's compose stack on this machine (see the Postgres port
+      # comment above for the same class of conflict).
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn aic.api.app:app --host 0.0.0.0 --port 8000"
+
+  web:
+    build:
+      context: apps/web
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8001
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

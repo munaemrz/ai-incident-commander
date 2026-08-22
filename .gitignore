@@ -1,0 +1,41 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Node / frontend ---
+node_modules/
+apps/web/dist/
+apps/web/coverage/
+.vite/
+
+# --- Env / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Databases / local state ---
+*.db
+*.sqlite3
+infra/docker/volumes/
+
+# --- OS / editor ---
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# --- Docker / infra generated ---
+infra/grafana/data/
+infra/prometheus/data/
+
+# --- Alembic ---
+apps/api/alembic/versions/__pycache__/
