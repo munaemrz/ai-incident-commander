@@ -73,6 +73,18 @@ boundaries rather than a multi-package workspace
   real (not mocked) connectivity to the backend.
 - A docker-compose stack (Postgres, Redis, API, web) that builds and runs
   end-to-end.
+- A controlled tool layer (`aic.tools`) implementing all six investigation
+  tools from the target architecture — `search_logs`, `query_metrics`,
+  `inspect_trace`, `get_deployments`, `get_service_topology`,
+  `retrieve_runbook` — each behind a typed `Provider` interface, enforced
+  by a `ToolRegistry` with per-agent least-privilege permissions, timeouts,
+  and audit logging on every call (success or failure). See
+  [ADR-0006](docs/adr/0006-controlled-tool-layer-separates-agents-from-infrastructure.md).
+- A deterministic demo dataset (`aic.tools.demo`) seeding the section-8
+  incident scenario — a checkout-service deployment that shrinks its DB
+  connection pool, correlated across logs/metrics/traces/deployments
+  without the root cause being asserted anywhere in code (Phase 3's Root
+  Cause agent has to actually find it).
 - Unit tests (SQLite) and integration tests (real Postgres) for the above,
   running in CI.
 
@@ -131,8 +143,8 @@ progress notes as they land:
 
 1. ~~Foundation~~ — repo structure, domain models, FastAPI, Postgres,
    Docker, basic React app, CI. **(done)**
-2. Tool/provider layer — typed tools, mock telemetry providers, audit
-   logging.
+2. ~~Tool/provider layer~~ — typed tools, mock telemetry providers, audit
+   logging. **(done)**
 3. Agent system — LangGraph state, supervisor, specialized agents,
    evidence aggregation, root-cause hypotheses, mock LLM provider.
 4. Incident workflow — creation, investigation lifecycle, real-time
