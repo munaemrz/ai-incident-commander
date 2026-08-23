@@ -105,7 +105,19 @@ boundaries rather than a multi-package workspace
   cause when there isn't one to find, and graceful degradation when the
   LLM itself fails (timeout/malformed output) — tested against the real
   graph, not just in isolation.
-- Unit and integration tests (60 total) for all of the above, running in CI.
+- **A real incident API and lifecycle**: `POST/GET /api/v1/incidents`,
+  `POST .../investigate` (runs the graph as a background task —
+  [ADR-0008](docs/adr/0008-in-process-background-tasks-not-celery.md)),
+  `GET .../evidence|hypotheses|actions`, `GET .../events` for live
+  progress over Server-Sent Events, and `GET /api/v1/audit-events`.
+  Investigation results persist to Postgres with optimistic locking on the
+  incident record. Verified against real Postgres and Redis, not just
+  SQLite — created an incident over HTTP, watched the full SSE event
+  stream live, and confirmed the persisted, evidence-linked results
+  afterward (see the build journal for the two real bugs this surfaced
+  that 60 passing tests hadn't).
+- Unit, integration, and end-to-end tests (71 total) for all of the above,
+  running in CI.
 
 ## Quick start
 
@@ -133,6 +145,37 @@ open http://localhost:5173      # frontend
 > why (a native Postgres and a sibling project both had reasonable claims
 > on the obvious ports on the machine this was developed on; your own setup
 > may not need this, but the mapping is left as-is for reproducibility).
+
+## API examples
+
+```bash
+# Create an incident
+curl -s -X POST http://localhost:8001/api/v1/incidents \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Checkout latency spike","severity":"sev2","affected_services":["checkout-service"]}'
+# -> {"id": "...", "status": "open", ...}
+
+# Start investigating (runs in the background; returns immediately)
+curl -s -X POST http://localhost:8001/api/v1/incidents/<id>/investigate
+# -> {"investigation_id": "...", "status": "pending"}
+
+# Watch it happen live (Server-Sent Events)
+curl -N http://localhost:8001/api/v1/incidents/<id>/events
+
+# Once it's done — evidence-backed, ranked hypotheses and any recommended action
+curl -s http://localhost:8001/api/v1/incidents/<id>/hypotheses | python3 -m json.tool
+curl -s http://localhost:8001/api/v1/incidents/<id>/actions | python3 -m json.tool
+```
+
+Full interactive docs (OpenAPI/Swagger) are at `/docs` whenever the API is
+running.
+
+**Known limitation**: every investigation currently runs against the
+Phase 2 demo dataset — there's no real telemetry backend yet (Phase 6).
+`affected_services: ["checkout-service"]` finds the seeded incident;
+naming an unrelated service correctly returns "insufficient evidence,"
+not because nothing is wrong, but because there's nowhere real to look
+yet.
 
 ## Configuration
 
@@ -167,8 +210,8 @@ progress notes as they land:
 3. ~~Agent system~~ — LangGraph state, supervisor, specialized agents,
    evidence aggregation, root-cause hypotheses, mock LLM provider.
    **(done)**
-4. Incident workflow — creation, investigation lifecycle, real-time
-   updates, persistence.
+4. ~~Incident workflow~~ — creation, investigation lifecycle, real-time
+   updates, persistence. **(done)**
 5. Human approval — remediation recommendations, approval workflow, RBAC,
    simulated executor.
 6. Demo telemetry — instrumented demo microservices, OTel stack, failure
@@ -183,7 +226,14 @@ progress notes as they land:
 Beyond "not yet built" (see roadmap): no auth/RBAC is enforced yet (Phase
 5), no rate limiting, and the OpenTelemetry span exporter will log
 connection-refused retries locally until Phase 6 wires up a collector — this
-is expected, not a bug.
+is expected, not a bug. Investigation results (evidence/hypotheses/
+actions) persist only once an investigation finishes, not incrementally —
+a client not connected to the SSE stream while it runs sees nothing until
+it's done, and the stream itself has no reconnect/replay, so connecting
+after completion shows nothing further either; use the GET endpoints for
+final results in that case. `agent_history` (the human-readable per-agent
+narrative) is visible live over SSE and reconstructable from
+`/api/v1/audit-events`, but isn't stored as its own queryable timeline.
 
 ## License
 

@@ -49,7 +49,11 @@ packages = ["src/aic"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = ["src"]
+# "src" for `import aic...`; "." so `tests.integration.conftest` is
+# importable from tests/e2e/conftest.py — the two suites share a couple of
+# real-Postgres helpers (isolated test database setup) rather than
+# duplicating them.
+pythonpath = ["src", "."]
 
 [tool.ruff]
 line-length = 100

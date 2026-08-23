@@ -157,6 +157,7 @@ class HypothesisRecord(Base):
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     confidence: Mapped[float] = mapped_column(Float)
+    implicated_service: Mapped[str] = mapped_column(String(100))
     evidence_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     supporting_reasoning: Mapped[str] = mapped_column(Text)
     contradicting_evidence: Mapped[list[str]] = mapped_column(JSON, default=list)

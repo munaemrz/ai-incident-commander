@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from aic.db.models import AuditEventRecord
 from aic.domain.audit import AuditEvent
@@ -32,25 +32,40 @@ class InMemoryAuditSink:
 
 
 class DbAuditSink:
-    """Persists directly to `audit_events`. Takes an `AsyncSession` per call
-    (not held across calls) since the sink outlives any single request or
-    tool call — see `aic.db.session.Database`."""
+    """Persists directly to `audit_events` — one short-lived session per
+    `record()` call, opened from a session *factory*, not one session held
+    across calls.
 
-    def __init__(self, session: AsyncSession) -> None:
-        self._session = session
+    That distinction matters here specifically: `ToolRegistry.execute`
+    calls `record()` from every tool call, and investigator agents
+    (Logs/Metrics/Trace/Deployment) run as genuinely concurrent LangGraph
+    branches (ADR-0002) — several calling `record()` at the same moment.
+    `AsyncSession` is not safe for concurrent use from multiple tasks; a
+    single shared session here produced a real, reproducible
+    `InvalidRequestError` ("session is provisioning a new connection;
+    concurrent operations are not permitted") the first time this ran
+    against real Postgres with genuine concurrency, rather than the
+    sequential test paths that exercised it before. A fresh session per
+    write is the standard fix — audit writes are small and independent, so
+    the extra connection churn is a non-issue.
+    """
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
 
     async def record(self, event: AuditEvent) -> None:
-        self._session.add(
-            AuditEventRecord(
-                id=event.id,
-                timestamp=event.timestamp,
-                incident_id=event.incident_id,
-                actor_type=event.actor_type,
-                actor_id=event.actor_id,
-                event_type=event.event_type,
-                resource_type=event.resource_type,
-                resource_id=event.resource_id,
-                details=event.details,
+        async with self._session_factory() as session:
+            session.add(
+                AuditEventRecord(
+                    id=event.id,
+                    timestamp=event.timestamp,
+                    incident_id=event.incident_id,
+                    actor_type=event.actor_type,
+                    actor_id=event.actor_id,
+                    event_type=event.event_type,
+                    resource_type=event.resource_type,
+                    resource_id=event.resource_id,
+                    details=event.details,
+                )
             )
-        )
-        await self._session.commit()
+            await session.commit()
