@@ -21,6 +21,9 @@ class RootCauseHypothesis(BaseModel):
     description: str = Field(min_length=1, max_length=2000)
 
     confidence: float = Field(ge=0.0, le=1.0, description="0=no support, 1=fully confirmed")
+    implicated_service: str = Field(
+        description="The service this hypothesis points at as the cause"
+    )
 
     evidence_ids: list[UUID] = Field(
         default_factory=list, description="Evidence records this hypothesis is grounded in"

@@ -83,10 +83,29 @@ boundaries rather than a multi-package workspace
 - A deterministic demo dataset (`aic.tools.demo`) seeding the section-8
   incident scenario — a checkout-service deployment that shrinks its DB
   connection pool, correlated across logs/metrics/traces/deployments
-  without the root cause being asserted anywhere in code (Phase 3's Root
-  Cause agent has to actually find it).
-- Unit tests (SQLite) and integration tests (real Postgres) for the above,
-  running in CI.
+  without the root cause being asserted anywhere in code.
+- **A real multi-agent investigation graph** (`aic.agents`, LangGraph —
+  [ADR-0002](docs/adr/0002-langgraph-for-the-investigation-workflow.md)):
+  Supervisor + Triage/Logs/Metrics/Trace/Deployment/Root-Cause/Remediation
+  agents ([ADR-0003](docs/adr/0003-specialized-agents-not-one-general-purpose-agent.md)),
+  running against the seeded incident end-to-end with `MockLLMProvider` —
+  no paid API key needed. It genuinely investigates: given the checkout
+  incident, it collects real evidence through the Phase 2 tool layer,
+  correlates deployment timing against metric/log/trace anomalies, and
+  produces a ranked, evidence-cited hypothesis (every hypothesis, not just
+  the top one — see the build journal). Real `OpenAIProvider`/
+  `AnthropicProvider` implementations exist and are wired
+  ([ADR-0007](docs/adr/0007-llm-provider-abstraction-mock-first.md)) but
+  unverified against a live key by CI.
+  Remediation only ever *proposes* an action
+  ([ADR-0005](docs/adr/0005-llms-never-execute-remediation-directly.md)) —
+  it has no tools and the graph has no edge that executes anything.
+- An "insufficient evidence" path that actually terminates cleanly (bounded
+  by `max_investigation_iterations`, tested) instead of hallucinating a
+  cause when there isn't one to find, and graceful degradation when the
+  LLM itself fails (timeout/malformed output) — tested against the real
+  graph, not just in isolation.
+- Unit and integration tests (60 total) for all of the above, running in CI.
 
 ## Quick start
 
@@ -145,8 +164,9 @@ progress notes as they land:
    Docker, basic React app, CI. **(done)**
 2. ~~Tool/provider layer~~ — typed tools, mock telemetry providers, audit
    logging. **(done)**
-3. Agent system — LangGraph state, supervisor, specialized agents,
+3. ~~Agent system~~ — LangGraph state, supervisor, specialized agents,
    evidence aggregation, root-cause hypotheses, mock LLM provider.
+   **(done)**
 4. Incident workflow — creation, investigation lifecycle, real-time
    updates, persistence.
 5. Human approval — remediation recommendations, approval workflow, RBAC,

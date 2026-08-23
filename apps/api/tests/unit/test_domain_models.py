@@ -50,6 +50,7 @@ class TestRootCauseHypothesis:
                 title="Deployment caused DB pool exhaustion",
                 description="...",
                 confidence=0.8,
+                implicated_service="checkout-service",
                 evidence_ids=[],
                 supporting_reasoning="...",
             )
@@ -61,6 +62,7 @@ class TestRootCauseHypothesis:
             title="Deployment caused DB pool exhaustion",
             description="Recent checkout-service deployment increased DB latency.",
             confidence=0.87,
+            implicated_service="checkout-service",
             evidence_ids=[evidence.id],
             supporting_reasoning="DB latency rose sharply right after the deployment.",
         )
@@ -74,6 +76,7 @@ class TestRootCauseHypothesis:
                 title="x",
                 description="x",
                 confidence=confidence,
+                implicated_service="checkout-service",
                 evidence_ids=[uuid4()],
                 supporting_reasoning="x",
             )

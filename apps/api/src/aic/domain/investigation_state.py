@@ -84,10 +84,6 @@ class TokenUsage(BaseModel):
         )
 
 
-def _merge_token_usage(left: TokenUsage, right: TokenUsage) -> TokenUsage:
-    return left + right
-
-
 class InvestigationState(BaseModel):
     """LangGraph's state_schema for the investigation graph.
 
@@ -99,6 +95,8 @@ class InvestigationState(BaseModel):
 
     investigation_id: UUID = Field(default_factory=uuid4)
     incident_id: UUID
+    incident_title: str
+    incident_description: str = ""
     status: InvestigationStatus = InvestigationStatus.PENDING
     severity: IncidentSeverity
 
@@ -117,7 +115,12 @@ class InvestigationState(BaseModel):
     recommended_actions: list[RemediationAction] = Field(default_factory=list)
 
     iteration_count: int = 0
-    token_usage: TokenUsage = Field(default_factory=TokenUsage)
+    # Reducer-annotated like evidence/tool_results/agent_history: parallel
+    # investigator branches each report their own delta in the same step,
+    # and TokenUsage.__add__ makes operator.add sum them correctly. Nodes
+    # must return their *own* usage here, never `state.token_usage + ...`
+    # — the reducer does the accumulation, not the node.
+    token_usage: Annotated[TokenUsage, operator.add] = Field(default_factory=TokenUsage)
     estimated_cost_usd: float = 0.0
 
     additional_evidence_requested: bool = Field(
